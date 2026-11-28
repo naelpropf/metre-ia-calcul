@@ -113,7 +113,10 @@ def fiche(e, h, m, objets, noms_page, img_page, sc, box_pt, rel_img):
                 # 27/11 nuit : 1re cause des pieces trop petites (hors 548666) = une ligne de COTE prise pour un mur
                 # -> la pensee cite les cotes qui traversent la piece, pour que l'IA apprenne a les ecarter
                 if c == "cote" and a != b:
-                    gi = g.intersection(h)
+                    # 28/11 soir (porteur : « une cote se reconnait a ses bouts en fleche ») : la cote etait COUPEE au bord de la
+                    # piece -> le cadre n'en montrait que le milieu, SANS ses fleches / tirets. On la garde ENTIERE (coupee
+                    # seulement au bord de l'image) pour que ses bouts soient dans le cadre.
+                    gi = g.intersection(zone)
                     if gi.geom_type == "LineString" and gi.length > 0:
                         (ax, ay), (bx_, by_) = gi.coords[0], gi.coords[-1]; cites["cotes"].append((gi.length, mm(ax, ay) + mm(bx_, by_)))
     noms_c = {"mur": "traits de mur", "vitre": "traits de fenetre", "porte": "arcs de porte", "cote": "lignes de cote",
