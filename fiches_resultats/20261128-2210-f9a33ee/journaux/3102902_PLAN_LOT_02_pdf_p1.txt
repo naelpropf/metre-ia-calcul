@@ -1,0 +1,3 @@
+3102902_PLAN_LOT_02_pdf_p1                              objets  36694 | limite   474 | pas limite   4163 | pieces sures : matiere 11, faces 3, pixels 0 | 37 s
+3102902_PLAN_LOT_02_pdf_p1                         fiches  29 (objets oui) | total 29
+FIN fiches 29

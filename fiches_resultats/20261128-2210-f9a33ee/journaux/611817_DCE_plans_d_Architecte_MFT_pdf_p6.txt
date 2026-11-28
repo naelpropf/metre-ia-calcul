@@ -1,0 +1,4 @@
+  ECHELLE corrigee (garde-fou) : cotes -> page de 19.9 m, ecrit 1/50 -> 40.0 m
+611817_DCE_plans_d_Architecte_MFT_pdf_p6                objets 207592 | limite     0 | pas limite      0 | pieces sures : matiere 0, faces 0, pixels 0 | 2247 s
+611817_DCE_plans_d_Architecte_MFT_pdf_p6           fiches   1 (objets oui) | total 1
+FIN fiches 1

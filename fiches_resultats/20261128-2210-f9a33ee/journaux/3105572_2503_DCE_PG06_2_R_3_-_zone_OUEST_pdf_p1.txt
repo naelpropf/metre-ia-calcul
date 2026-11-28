@@ -1,0 +1,3 @@
+3105572_2503_DCE_PG06_2_R_3_-_zone_OUEST_pdf_p1         objets 278792 | limite   138 | pas limite   2529 | pieces sures : matiere 7, faces 0, pixels 0 | 2139 s
+3105572_2503_DCE_PG06_2_R_3_-_zone_OUEST_pdf_p1    fiches  14 (objets oui) | total 14
+FIN fiches 14
