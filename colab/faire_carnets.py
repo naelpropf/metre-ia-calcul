@@ -114,11 +114,14 @@ for nom, (a, b) in DOUBLES.items():
 # 29/11 : NOUVELLE CIBLE « plan entier -> pieces + portes + fenetres » (entrainer_plan_json.py), corrections HUMAINES de
 # CubiCasa5K (jeu Kaggle prive milasolano/metre-ia-plans-cc -> /kaggle/input/metre-ia-plans-cc). Une carte par modele.
 PLANS = {"double_plan_json": (("plan_json_cc_300", "unsloth/Qwen3-VL-2B-Instruct-unsloth-bnb-4bit", 300),
-                              ("plan_json_cc_300_4b", "unsloth/Qwen3-VL-4B-Instruct-unsloth-bnb-4bit", 300))}
+                              ("plan_json_cc_300_4b", "unsloth/Qwen3-VL-4B-Instruct-unsloth-bnb-4bit", 300)),
+         # 29/11 11 h : verdict NON (0,081 / 0,240) ; perte encore en baisse, 0,55 tour vu -> UN TOUR COMPLET, 4B seul
+         # (541 pas = 4 328 plans ; ~42 s/pas sur T4 -> ~6,3 h + examen ~3 h, sous la limite Kaggle de 12 h)
+         "simple_plan_json_4b_tour": (("plan_json_cc_4b_tour", "unsloth/Qwen3-VL-4B-Instruct-unsloth-bnb-4bit", 541),)}
 for nom, runs in PLANS.items():
-    cmd = lambda r, c: ("CUDA_VISIBLE_DEVICES=%d MODELE=%s PAS=%d N_EXA=40 SUIVI_PAS=100 DONNEES=/kaggle/input SORTIE=/content/sortie_%s "
+    cmd = lambda r, c: ("CUDA_VISIBLE_DEVICES=%d MODELE=%s PAS=%d N_EXA=40 SUIVI_PAS=180 DONNEES=/kaggle/input SORTIE=/content/sortie_%s "
                         "python -u depot/colab/entrainer_plan_json.py 2>&1 | sed -u 's/^/[%s] /'" % (c, r[1], r[2], r[0], r[0]))
-    lance = "!cd /content && ( %s & %s & wait ) | tee /content/run.log" % (cmd(runs[0], 0), cmd(runs[1], 1))
+    lance = "!cd /content && ( %s & wait ) | tee /content/run.log" % " & ".join(cmd(r, c) for c, r in enumerate(runs))
     prep = "\n".join(["!nvidia-smi -L", "!ls /kaggle/input/*",
                       "!rm -rf /content/depot && git clone -q --depth 1 --filter=blob:none --sparse https://github.com/naelpropf/metre-ia-calcul /content/depot",
                       "!cd /content/depot && git sparse-checkout set colab", "!pip install -q unsloth"])
@@ -126,7 +129,7 @@ for nom, runs in PLANS.items():
           "metadata": {"kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"},
                        "language_info": {"name": "python"},
                        "kaggle": {"accelerator": "nvidiaTeslaT4", "isInternetEnabled": True, "isGpuEnabled": True}},
-          "cells": [cellule("# Metre IA -- %s : %s (carte 0) + %s (carte 1)." % (nom, runs[0][0], runs[1][0])),
+          "cells": [cellule("# Metre IA -- %s : %s (une carte chacun)." % (nom, ", ".join(r[0] for r in runs))),
                     cellule("import os\nos.makedirs('/content', exist_ok=True)"),
                     cellule(VERIF + "\nimport torch\nassert torch.cuda.device_count() >= 2, 'UNE SEULE CARTE : choisir GPU T4 x2'"),
                     cellule(prep), cellule(lance), cellule(GARDER)]}
