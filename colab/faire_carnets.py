@@ -136,3 +136,26 @@ for nom, runs in PLANS.items():
     nb["cells"][0]["cell_type"] = "markdown"; del nb["cells"][0]["execution_count"]; del nb["cells"][0]["outputs"]
     json.dump(nb, open(os.path.join(ICI, "kaggle_" + nom + ".ipynb"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
     print("ecrit kaggle_" + nom + ".ipynb")
+
+# 29/11 midi : TEST DU MODELE SPECIALISE Raster2Seq tel quel (tester_raster2seq.py) ; jeux metre-ia-plans-cc + metre-ia-tuiles-fr.
+# Les deux operations CUDA du depot (attention deformable, rasteriseur) sont compilees sur place (nvcc de Kaggle).
+r2s_prep = "\n".join([
+    "!nvidia-smi -L", "!nvcc --version | tail -2", "!python -c \"import torch; print('torch', torch.__version__, 'cuda', torch.version.cuda)\"",
+    "!ls /kaggle/input/*",
+    "!rm -rf /content/r2s && git clone -q --depth 1 https://github.com/Cornell-VAILab/Raster2Seq /content/r2s",
+    "!pip install -q opencv-python fvcore omegaconf fairscale timm==0.5.4 pycocotools descartes webcolors drawsvg cairosvg plyfile scikit-image svgpathtools svgwrite huggingface_hub imageio",
+    "!cd /content/r2s/models/ops && python setup.py build install 2>&1 | tail -4",
+    "!cd /content/r2s/diff_ras && python setup.py build develop 2>&1 | tail -4",
+    "!rm -rf /content/depot && git clone -q --depth 1 --filter=blob:none --sparse https://github.com/naelpropf/metre-ia-calcul /content/depot",
+    "!cd /content/depot && git sparse-checkout set colab"])
+r2s_lance = "!cd /content && R2S=/content/r2s DONNEES=/kaggle/input SORTIE=/kaggle/working python -u depot/colab/tester_raster2seq.py 2>&1 | tee /content/run.log"
+nb = {"nbformat": 4, "nbformat_minor": 0,
+      "metadata": {"kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"},
+                   "language_info": {"name": "python"},
+                   "kaggle": {"accelerator": "nvidiaTeslaT4", "isInternetEnabled": True, "isGpuEnabled": True}},
+      "cells": [cellule("# Metre IA -- test Raster2Seq tel quel (CubiCasa : 40 plans d'examen ; plans francais : tuiles)."),
+                cellule("import os\nos.makedirs('/content', exist_ok=True)"), cellule(VERIF),
+                cellule(r2s_prep), cellule(r2s_lance), cellule("!cp /content/run.log /kaggle/working/ 2>/dev/null; ls -R /kaggle/working | head -40")]}
+nb["cells"][0]["cell_type"] = "markdown"; del nb["cells"][0]["execution_count"]; del nb["cells"][0]["outputs"]
+json.dump(nb, open(os.path.join(ICI, "kaggle_raster2seq.ipynb"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+print("ecrit kaggle_raster2seq.ipynb")
