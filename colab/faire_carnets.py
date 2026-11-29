@@ -5,7 +5,7 @@ Chaque carnet s'ouvre par https://colab.research.google.com/github/naelpropf/met
 import json, os
 
 ICI = os.path.dirname(os.path.abspath(__file__))
-LOTS = ["20261128-0048-d38d25f", "20261128-0205-791d21d", "20261128-1329-a1717dc", "20261128-1505-890df2d"]   # 28/11 apres-midi : +18 dossiers neufs (32 en tout)
+LOTS = ["20261128-2210-f9a33ee"]   # 29/11 : fiches REFAITES (cotes entieres, 30 dossiers) ; avant : 4 lots du 28/11   # 28/11 apres-midi : +18 dossiers neufs (32 en tout)
 TOUS = "etiquette,murs,tri,contour"
 RUNS = {  # nom : (SUJETS, PAS)
     "specialiste_etiquette": ("etiquette", 300),
@@ -25,6 +25,8 @@ RUNS = {  # nom : (SUJETS, PAS)
     "tri_visuel_4b_cadre600": ("tri_visuel", 600, "unsloth/Qwen3-VL-4B-Instruct-unsloth-bnb-4bit", "EXAMEN_APPR=1 DESSIN=cadre"),
     "tri_visuel_4b_trait_v2": ("tri_visuel", 300, "unsloth/Qwen3-VL-4B-Instruct-unsloth-bnb-4bit", "EXAMEN_APPR=1"),   # 28/11 soir : BUG d'echelle des marques CORRIGE
     "tri_visuel_4b_cadre_v2": ("tri_visuel", 300, "unsloth/Qwen3-VL-4B-Instruct-unsloth-bnb-4bit", "EXAMEN_APPR=1 DESSIN=cadre"),
+    "tri_visuel_v3_trait": ("tri_visuel", 300, "unsloth/Qwen3-VL-4B-Instruct-unsloth-bnb-4bit", "EXAMEN_APPR=1 REGLES=1 RAISON=1 SUIVI_PAS=50"),   # 29/11 : fiches refaites + controle + regles + pensee ecrite + suivi
+    "tri_visuel_v3_longe": ("tri_visuel", 300, "unsloth/Qwen3-VL-4B-Instruct-unsloth-bnb-4bit", "EXAMEN_APPR=1 REGLES=1 RAISON=1 SUIVI_PAS=50 DESSIN=longe"),
     "specialiste_tri_visuel_4b": ("tri_visuel", 300, "unsloth/Qwen3-VL-4B-Instruct-unsloth-bnb-4bit", "EXAMEN_APPR=1"),   # l'ancien exercice entier (plan + contour), relance de la v3 coupee a 03 h 28   # PAS=0 : modele de BASE sans entrainement (EXAMEN_SEUL)
 }
 PREP = "\n".join([
@@ -80,7 +82,8 @@ for nom, (sujets, pas, *opt) in RUNS.items():
 GARDER = "!cp -r /content/sortie_* /content/run.log /kaggle/working/ 2>/dev/null; ls -R /kaggle/working | head -30"
 DOUBLES = {"double_4b_large": ("tri_visuel_4b_large", "tri_visuel_4b_large600"),
            "double_4b_cadre": ("tri_visuel_4b_cadre", "tri_visuel_4b_cadre600"),
-           "double_4b_v2": ("tri_visuel_4b_trait_v2", "tri_visuel_4b_cadre_v2")}   # 28/11 soir : marques a la BONNE place
+           "double_4b_v2": ("tri_visuel_4b_trait_v2", "tri_visuel_4b_cadre_v2"),
+           "double_v3": ("tri_visuel_v3_trait", "tri_visuel_v3_longe")}   # 28/11 soir : marques a la BONNE place
 
 
 def commande(nom):

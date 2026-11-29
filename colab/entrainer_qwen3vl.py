@@ -27,6 +27,19 @@ FJ = [os.path.join(dp, f) for dp, _, fs in os.walk(racine) for f in fs if f == "
 BASE = os.path.dirname(FJ)
 fiches = [json.loads(l) for l in open(FJ, encoding="utf-8") if l.strip()]
 fiches = [f for f in fiches if f.get("v") == 2]
+# 28/11 soir : CONTROLE DES FICHES (kaggle/controle_fiches.py -> colab/fiches_ecartees.json) : on retire de la pensee les traits
+# qui ne tombent sur aucun dessin, et on ecarte les dossiers non fiables (jamais l'examen). CONTROLE=0 pour s'en passer.
+_ce = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fiches_ecartees.json")
+if os.path.exists(_ce) and os.environ.get("CONTROLE", "1") == "1":
+    _c = json.load(open(_ce, encoding="utf-8")); _n0 = len(fiches); _nt = 0
+    fiches = [f for f in fiches if f["image"].split("/")[-1].split("_")[0] not in set(_c["dossiers"]) or f["image"].split("/")[-1].startswith(os.environ.get("DOSSIER_EXAMEN", "#"))]
+    for f in fiches:
+        if f["image"].split("/")[-1].startswith(os.environ.get("DOSSIER_EXAMEN", "#") + "_"): continue   # l'examen n'est jamais touche
+        mauvais = _c["traits"].get(f["image"].split("/")[-1])
+        if mauvais and f.get("pensee"):
+            for cle in ("murs", "exclus", "cotes"):
+                avant = len(f["pensee"].get(cle, [])); f["pensee"][cle] = [t for t in f["pensee"].get(cle, []) if t[:4] not in mauvais]; _nt += avant - len(f["pensee"][cle])
+    print("CONTROLE : %d fiches ecartees (dossiers %s), %d traits retires" % (_n0 - len(fiches), _c["dossiers"], _nt), flush=True)
 # 28/11 soir : BANQUE = dossier d'une banque de plans convertie (ex. CubiCasa5k, outil/cubicasa_vers_fiches.py) ; ses fiches
 # s'AJOUTENT a l'entrainement (jamais a l'examen : leurs dossiers commencent par « cc »). BANQUE_MAX = nombre maximum de fiches.
 if os.environ.get("BANQUE"):
@@ -143,8 +156,25 @@ def dessiner_cadre(im, T):
     return im
 
 
+def dessiner_longe(im, T):
+    """28/11 soir : DESSIN=longe -- le trait peint PAR-DESSUS effacait l'epaisseur et les bouts (les indices des regles) ;
+    le cadre n'apprenait rien. Ici : un trait de couleur fin (3 px) PARALLELE au trait, a 7 px a cote ; numero (22 px) au-dela
+    du premier bout, dans le prolongement. Le dessin du plan reste intact."""
+    from PIL import ImageDraw
+    im = im.copy(); d = ImageDraw.Draw(im); W, H = im.size; S = max(W, H) / 1000; R = 11
+    for i, (t, _) in enumerate(T):
+        x0, y0, x1, y1 = t[0] * S, t[1] * S, t[2] * S, t[3] * S; c = COULEURS[i % 6]
+        L = math.hypot(x1 - x0, y1 - y0) or 1; ux, uy = (x1 - x0) / L, (y1 - y0) / L; nx, ny = -uy * 7, ux * 7
+        d.line([x0 + nx, y0 + ny, x1 + nx, y1 + ny], fill=c, width=3)
+        cx = min(max(x0 - ux * (R + 4) + nx, R), W - R); cy = min(max(y0 - uy * (R + 4) + ny, R), H - R)
+        d.rectangle([cx - R, cy - R, cx + R, cy + R], fill=c, outline=(0, 0, 0), width=1)
+        d.text((cx, cy), str(i + 1), fill=(255, 255, 255), font=POLICE_PETITE, anchor="mm")
+    return im
+
+
 def dessiner(im, T):
     if DESSIN == "cadre": return dessiner_cadre(im, T)
+    if DESSIN == "longe": return dessiner_longe(im, T)
     from PIL import ImageDraw
     im = im.copy(); d = ImageDraw.Draw(im); W, H = im.size
     for i, (t, _) in enumerate(T):
@@ -165,6 +195,18 @@ NOMS_COULEURS = ["rouge", "vert", "bleu", "orange", "violet", "rose"]
 
 
 RAISON = os.environ.get("RAISON") == "1"
+# 28/11 soir : REGLES=1 -> regles « glissees a l'oreille » pour le tri, ECRITES APRES AVOIR REGARDE nos plans (zooms de 6 murs,
+# 6 objets, 6 cotes par classe, fiches controlees) : ce qui distingue vraiment les classes sur NOS dessins. Remarque : la classe
+# OBJET de nos fiches contient aussi textes, axes, pointilles et symboles (pas seulement des meubles) -> la regle le dit.
+REGLES = os.environ.get("REGLES") == "1"
+REGLES_TRI = ("Regles pour reconnaitre les traits d'un plan d'architecte :\n"
+              "- MUR : une BANDE epaisse (deux traits paralleles serres, souvent remplie de gris ou de noir, ou hachuree) qui "
+              "longe le bord de la piece et la separe d'un autre espace. C'est le trait le plus epais du plan.\n"
+              "- COTE : un trait TRES FIN et droit avec un NOMBRE ecrit le long (une mesure, ex. 1,36 ou 2,07) ; a ses deux bouts, "
+              "un petit tiret en biais, un point ou une petite fleche. Souvent parallele a un mur, dedans ou dehors la piece.\n"
+              "- OBJET : tout le reste a l'interieur de la piece : contour fin d'un meuble ou d'un appareil (lavabo, WC, lit, "
+              "plan de travail), traits en pointilles ou en tirets (axes, elements caches), lettres et chiffres d'une etiquette, symboles.\n"
+              "Regarde d'abord l'epaisseur et les bouts du trait, puis ou il est par rapport a la piece.")
 
 
 def ou_est(f, t):
@@ -233,8 +275,12 @@ def exemple(f, s, t=0):
         return q, c
     if s == "tri_visuel":
         T = marques(f, t)
+        if REGLES: tete = REGLES_TRI + "\n\n"
         debut = ("Sur l'image, %d traits sont entoures d'un cadre de couleur et numerotes (1 a %d, le numero est a cote "
                  "du cadre) ; la piece « %s » est autour. " if DESSIN == "cadre" else
+                 "Sur l'image, %d traits du plan sont reperes chacun par un trait de couleur fin pose JUSTE A COTE de lui, "
+                 "parallele, avec son numero (1 a %d) au bout ; le trait a juger est le trait du plan longe, pas le trait de "
+                 "couleur ; la piece « %s » est autour. " if DESSIN == "longe" else
                  "Sur l'image, %d traits sont surlignes en couleur et numerotes (1 a %d) ; la piece « %s » est autour. ")
         if RAISON:   # 28/11 soir : l'IA dit OU est le trait par rapport a la piece AVANT de conclure -> on lit sa pensee
             return (tete + (debut + "Les traits : %s. Pour chaque trait numerote, dis d'abord ou il est par rapport a la piece "
