@@ -120,12 +120,15 @@ model = FastVisionModel.get_peft_model(model, finetune_vision_layers=True, finet
 def image(p): return Image.open(os.path.join(BASE, p["image"])).convert("RGB")
 
 
-class Paresseux(torch.utils.data.Dataset):
-    """les images sont lues au moment voulu (4 000 plans de 1024 px ne tiennent pas en memoire)"""
-    def __init__(self, L): self.L = L
-    def __len__(self): return len(self.L)
+class Paresseux(list):
+    """les images sont lues au moment voulu (4 000 plans de 1024 px ne tiennent pas en memoire).
+    29/11 : une LISTE (TRL refuse un torch Dataset : « must be a Dataset or IterableDataset » ; une liste passe, comme avant)."""
+    def __iter__(self):
+        for i in range(len(self)): yield self[i]
+
     def __getitem__(self, i):
-        p = self.L[i]
+        if isinstance(i, slice): return [self[j] for j in range(*i.indices(len(self)))]
+        p = list.__getitem__(self, i)
         return {"messages": [{"role": "user", "content": [{"type": "text", "text": QUESTION}, {"type": "image", "image": image(p)}]},
                              {"role": "assistant", "content": [{"type": "text", "text": p["cible"]}]}]}
 
