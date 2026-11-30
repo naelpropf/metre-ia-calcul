@@ -158,6 +158,7 @@ def signature(o, ep=None):
 BAIES_PAQUET = False # fenetres = paquet de traits fins paralleles touchant le tableau du mur (candidat v3, 26/11)
 ETIQ_PROCHE = False  # 27/11 : etiquette posee sur la matiere -> piece la plus proche (candidat v3)
 IA_MURS = False      # 27/11 : candidat v3 « matiere + murs IA » (ia_sens.py)
+PORTES_DETECTEES = None  # 01/12 : boites de portes du detecteur OpenTakeoff (pt, x0 y0 x1 y1) -> trait de fermeture jamb a jamb
 PAS_MUR = set()      # 27/11 : couleurs que la LEGENDE du dossier dit « pas un mur » (conventions/<dossier>.json, lue par Claude)
 NEUTRES = False      # 27/11 (diag 3102902 : objets interieurs pris pour murs = bandes beiges, traits magenta/bleu/orange) :
                      # le metreur sait que la COULEUR = annotation de lot ; murs = noir/gris. Candidat v3 : matiere neutre seule
@@ -453,6 +454,12 @@ def pieces_par_matiere(chemin, seuil=0.45, ep_max=0.35, couleurs="toutes", verbe
     if IA_MURS:   # 27/11 : l'IA « sens » (apprise sur les autres pages du dossier) ajoute les murs qu'elle reconnait
         from ia_sens import murs_ia
         morceaux += murs_ia(chemin, pl, conv, m_pt, unary_union(morceaux))
+    if PORTES_DETECTEES:   # 01/12 (declaration journal) : une porte vue par le detecteur = un trait sur le GRAND axe de sa boite, +2 cm
+        ext = 0.02 / m_pt
+        for x0, y0, x1, y1 in PORTES_DETECTEES:
+            if x1 - x0 >= y1 - y0: cy = (y0 + y1) / 2; c = LineString([(x0 - ext, cy), (x1 + ext, cy)])
+            else: cx = (x0 + x1) / 2; c = LineString([(cx, y0 - ext), (cx, y1 + ext)])
+            morceaux.append(c.buffer(DEMI_TRAIT / m_pt, cap_style=2))
     # micro-ecarts du dessin (ex. Repro, 25/11) : on referme les fentes < 2 cm
     mat = _memo(_empreinte(morceaux, "mat", m_pt, n_reels),
                 lambda: unary_union([reels_u] + morceaux[n_reels:]).buffer(0.01 / m_pt, join_style=2))
