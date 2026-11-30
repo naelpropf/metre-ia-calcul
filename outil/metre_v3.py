@@ -60,6 +60,14 @@ def pieces_v3(chemin):
         metre.ZONE = None
 
 
+def _portes(chemin):
+    """01/12 : boites « porte d un tableau a l autre » du detecteur OpenTakeoff (portes_detectees.json, carnet Kaggle metre-ia-portes)"""
+    import json
+    f = os.path.join(ici, "portes_detectees.json")
+    if not os.path.exists(f): return []
+    d = json.load(open(f, encoding="utf-8")).get(os.path.splitext(os.path.basename(chemin))[0], {})
+    return [b[:4] for b in d.get("portes", []) if b[5] in ("swing doorway strip", "opening") and b[4] >= 0.45]
+
 def _fiche(chemin):
     """27/11 : fiche de conventions du dossier (legende lue par Claude ou l'operateur) -> couleurs « pas un mur »"""
     import json
@@ -192,6 +200,8 @@ def _pieces_v3(chemin):
                    # rejeu corrige : 46 sures en propre -> REMIS
                    ("contours", {}),
                    ] + [("faces %.2f" % s_, {"seuil": s_}) for s_ in CANDIDATS]
+        _pd = _portes(chemin)   # 01/12 : portes du detecteur OpenTakeoff (declaration journal) ; EN DERNIER : ne fait rien perdre
+        if _pd: taches.append(("matiere portes detectees", {"PORTES_DETECTEES": _pd, "PORTES_POINTILLES": True, "FERMETURE": 1.2}))
         if os.environ.get("V3_SEULES"):   # 28/11 : essai rapide au PC, seulement ces variantes (noms separes par des virgules)
             _s = set(os.environ["V3_SEULES"].split(",")); taches = [t_ for t_ in taches if t_[0] in _s]
         args = [(chemin, nom, p, m_force, m_pt, zone_wkb) for nom, p in taches]
@@ -224,6 +234,22 @@ def _pieces_v3(chemin):
             c = p.get("contour_pt")
             if r and not r["sure"] and c and len(c) >= 3 and p.get("ecart_pct") is not None and abs(p["ecart_pct"]) <= SURE * 100:
                 r.update({"a": p["surface_calc"], "h": Polygon(c).buffer(0), "source": "pixels (contour approché ±2 cm)", "sure": True})
+    # 4. 01/12 (essai 4, journal) : 2e moteur PLANGEOM (paquet PyPI, lecture geometrique du PDF), contours PRECALCULES
+    # (plangeom_pages.json) ; EN DERNIER : ne fait rien perdre. Sure = contour qui contient l'etiquette ET surface a 1 %.
+    _pg = os.path.join(ici, "plangeom_pages.json")
+    if os.path.exists(_pg) and not all(r["sure"] for r in res.values()):
+        from shapely.geometry import Point as _P
+        _rooms = []
+        for a_, c_ in json.load(open(_pg, encoding="utf-8")).get(os.path.splitext(os.path.basename(chemin))[0], []):
+            try: _g = Polygon(c_); _g = _g if _g.is_valid else _g.buffer(0)
+            except Exception: continue
+            _rooms.append((a_, _g))
+        for r in res.values():
+            e = r["e"]
+            if r["sure"] or not e.get("surface_ecrite"): continue
+            for a_, _g in _rooms:
+                if abs(a_ / e["surface_ecrite"] - 1) <= SURE and _g.contains(_P(e["x"], e["y"])):
+                    r.update({"a": a_, "h": _g, "source": "plangeom", "sure": True}); break
     out = []
     # 27/11 : le metreur signale une piece COUPEE PAR LE BORD de la feuille (diag : 22 pieces ratees sur le banc ; sur Scanner,
     # toutes les feuilles du dossier ont le meme cadrage -> hors perimetre). Etiquette pres du bord = signal, pas une correction.
