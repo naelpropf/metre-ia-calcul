@@ -29,7 +29,9 @@ def echelle_par_etiquettes(chemin, min_voix=3):
     r = []
     for s in (0.45, 0.25):
         for e, a, h in faces.pieces_par_faces(chemin, s, verbeux=False, avec_remplis=False, rendre_faces=True, m_force=1.0):
-            if a and e.get("surface_ecrite"): r.append(math.sqrt(e["surface_ecrite"] / a))
+            # 01/12 10 h 44 (949899_02 : 0,49 m/pt sur 4 voix, 3094167_17 : 0,25 sur 4 voix, TOUTES des cases < 400 pt2) :
+            # une piece CONTIENT son etiquette -> un contour de moins de 400 pt2 (7 x 7 mm sur le papier) ne vote pas
+            if a and a >= 400 and e.get("surface_ecrite"): r.append(math.sqrt(e["surface_ecrite"] / a))
     best, voix = None, 0
     for x in r:
         v = [y for y in r if abs(math.log(y / x)) <= 0.01]
@@ -130,6 +132,10 @@ def _pieces_v3(chemin):
     if not echelle_par_cotes(normaliser(chemin), 0)[0]:
         m_force, voix = echelle_par_etiquettes(chemin)
         print("  echelle de secours :", "%d etiquettes concordantes" % voix if m_force else "INTROUVABLE (%d voix)" % voix)
+        if not m_force:   # 01/12 10 h 44 : le metreur lit l'echelle ECRITE quand il n'a rien d'autre (11 pages sans echelle)
+            import metre as _me
+            m_force = _me.echelle_ecrite(chemin)
+            print("  echelle ecrite en dernier recours :", m_force)
         if not m_force: return []
     # 1. methode matiere (porte la confiance)
     for e, a, h in matiere.pieces_par_matiere(chemin, verbeux=False, rendre=True, m_force=m_force):
