@@ -208,9 +208,31 @@ def _pieces_v3(chemin):
                    ] + [("faces %.2f" % s_, {"seuil": s_}) for s_ in CANDIDATS]
         _pd = _portes(chemin)   # 01/12 : portes du detecteur OpenTakeoff (declaration journal) ; EN DERNIER : ne fait rien perdre
         if _pd: taches.append(("matiere portes detectees", {"PORTES_DETECTEES": _pd, "PORTES_POINTILLES": True, "FERMETURE": 1.2}))
+        # 02/12 (journal, banc 12) : facade au nu des poteaux = variantes AJOUTEES, EN DERNIER (une piece deja sure le reste),
+        # seulement si la passe de base a releve un pont, et seulement autour des pieces douteuses dont la boite touche un pont
+        zone_p = None
+        _ponts = list(getattr(matiere, "DERNIERS_PONTS_POTEAUX", []) or [])
+        if _ponts and m_pt:
+            import math
+            from shapely.geometry import box as _box
+            from shapely.ops import unary_union as _uu
+            _up = _uu(_ponts); _b = []
+            for r in res.values():
+                if r["sure"]: continue
+                e = r["e"]; R = max(3 * math.sqrt(e["surface_ecrite"]), 4.0) / m_pt
+                bx = _box(e["x"] - R, e["y"] - R, e["x"] + R, e["y"] + R)
+                if bx.intersects(_up): _b.append(bx)
+            if _b:
+                zone_p = shapely.to_wkb(_uu(_b))
+                taches += [("matiere portes en pointilles + poteaux", {"PORTES_POINTILLES": True, "FACADE_POTEAUX": True}),
+                           ("matiere echelle ecrite + poteaux", {"ECHELLE_ECRITE": True, "PORTES_POINTILLES": True, "FERMETURE": 1.2, "FACADE_POTEAUX": True}),
+                           ("matiere echelle ecrite calques + poteaux", {"ECHELLE_ECRITE": True, "PORTES_POINTILLES": True, "FERMETURE": 1.2, "CALQUES": "B", "FACADE_POTEAUX": True}),
+                           ("matiere fermeture poteaux + poteaux", {"FERMETURE": 1.2, "FACADE_POTEAUX": True}),
+                           ("matiere ouvertures de mur + poteaux", {"OUVERTURES": True, "FACADE_POTEAUX": True})]
+            print("  ponts de poteaux : %d ; pieces douteuses touchees : %d" % (len(_ponts), len(_b)))
         if os.environ.get("V3_SEULES"):   # 28/11 : essai rapide au PC, seulement ces variantes (noms separes par des virgules)
             _s = set(os.environ["V3_SEULES"].split(",")); taches = [t_ for t_ in taches if t_[0] in _s]
-        args = [(chemin, nom, p, m_force, m_pt, zone_wkb) for nom, p in taches]
+        args = [(chemin, nom, p, m_force, m_pt, zone_p if nom.endswith("+ poteaux") else zone_wkb) for nom, p in taches]
         import multiprocessing as _mp
         if PARALLELE > 1 and _mp.current_process().name == "MainProcess":
             from concurrent.futures import ProcessPoolExecutor

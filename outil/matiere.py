@@ -143,6 +143,56 @@ DERNIERS_MURS_REELS = []   # [union des vrais murs] du dernier appel
 DERNIERE_MATIERE = []   # [matiere fermee, m_pt] du dernier appel (diagnostic des fuites)
 DERNIERES_VITRES = []   # vitres retenues au dernier appel (pour compter les fenetres : quantites.py)
 DEMI_TRAIT = 0.001  # m : demi-largeur donnee a un trait epais (avant : son epaisseur reelle -> biais -1 %)
+
+
+DERNIERS_PONTS_POTEAUX = []   # 02/12 (banc 12) : ponts releves a la derniere passe (metre_v3 decide s'il lance les variantes)
+FACADE_POTEAUX = False   # 02/12 : variante seulement (banc 11) ; 01/12 10 h 10 (cause prouvee 8 / 8, 3068854) : la facade se ferme au NU INTERIEUR des poteaux, pas a la vitre
+def ponts_poteaux(pl, m_pt, conv, seuil):
+    """COMME LE METREUR : deux faces EPAISSES courtes (0,25-1,3 m : faces de poteaux) ALIGNEES (+-3 cm), separees de 1,2 a 3,5 m
+    sans autre face entre elles, avec une menuiserie FINE parallele a 0,3-1,0 m qui couvre >= 60 % de l'ecart -> on les relie
+    par un mur a cette ligne (la piece s'arrete au nu des poteaux ; le creux jusqu'a la vitre n'en fait pas partie)."""
+    segs, fins = [], []
+    for o in pl.lines + pl.rects + pl.curves:
+        q = o.get("pts") or []
+        if len(q) < 2: continue
+        xs = [p[0] for p in q]; ys = [p[1] for p in q]
+        w = (max(xs) - min(xs)) * m_pt; h = (max(ys) - min(ys)) * m_pt
+        if max(w, h) < 0.25 or min(w, h) > 0.10: continue
+        lw = o.get("linewidth") or 0
+        epais = (o.get("fill") and len(q) >= 3 and 0.02 <= min(w, h) <= 0.10) or (len(q) == 2 and lw >= seuil)
+        rec = ("h", (min(ys) + max(ys)) / 2, min(xs), max(xs)) if w >= h else ("v", (min(xs) + max(xs)) / 2, min(ys), max(ys))
+        if epais:
+            if max(w, h) <= 1.3: segs.append(rec)
+        elif len(q) == 2 and not o.get("fill"):
+            fins.append(rec)
+    tol = 0.03 / m_pt; out = []
+    from collections import defaultdict
+    idx_f = defaultdict(list); pasf = 0.5 / m_pt
+    for f in fins: idx_f[(f[0], int(f[1] // pasf))].append(f)
+    groupes = defaultdict(list)
+    for sg in segs: groupes[(sg[0], int(sg[1] // tol))].append(sg)
+    vus = set()
+    for (ori, k), L in groupes.items():
+        lig = [g for kk in (k - 1, k, k + 1) for g in groupes.get((ori, kk), []) if abs(g[1] - L[0][1]) <= tol]
+        lig = sorted(set(lig), key=lambda g: g[2])
+        for s1, s2 in zip(lig, lig[1:]):
+            if (s1, s2) in vus: continue
+            vus.add((s1, s2))
+            a, b = s1[3], s2[2]; gap = (b - a) * m_pt
+            if not (1.2 <= gap <= 3.5): continue
+            c = (s1[1] + s2[1]) / 2; ok = False
+            for kk in range(int((c - 1.0 / m_pt) // pasf), int((c + 1.0 / m_pt) // pasf) + 1):
+                for f in idx_f.get((ori, kk), []):
+                    d = abs(f[1] - c) * m_pt
+                    if 0.3 <= d <= 1.0 and min(b, f[3]) - max(a, f[2]) >= 0.6 * (b - a): ok = True; break
+                if ok: break
+            if not ok: continue
+            e = 0.01 / m_pt
+            p1, p2 = ((a - e, c), (b + e, c)) if ori == "h" else ((c, a - e), (c, b + e))
+            out.append(LineString([conv(p1), conv(p2)]))
+    return out
+
+
 SANS_BLANC = False      # ecarter les bandes remplies en BLANC pur (masques, fonds) -- essai 26/11 (Briffaut : 6,1 m2 dans les vrais contours)
 EXCLURE_SIG = set()     # conventions de dessin a NE PAS prendre pour des murs (candidat v3 « conventions du plan », 26/11)
 DERNIERS_MORCEAUX = []  # [(geometrie, signature)] des vrais murs du dernier appel
@@ -451,6 +501,11 @@ def pieces_par_matiere(chemin, seuil=0.45, ep_max=0.35, couleurs="toutes", verbe
     reels_u = _memo(_empreinte(morceaux[:n_reels], "reels"), lambda: unary_union(morceaux[:n_reels]))   # fusion des VRAIS murs calculee UNE fois
     DERNIERS_MURS_REELS[:] = [reels_u]   # vrais murs seuls (pour trier vitres / contours)
     morceaux += [c.buffer(DEMI_TRAIT / m_pt, cap_style=2) for c in cordes]
+    _pp = ponts_poteaux(pl, m_pt, conv, seuil)   # 02/12 : releve a chaque passe (ajoute aux murs seulement si FACADE_POTEAUX)
+    DERNIERS_PONTS_POTEAUX[:] = _pp
+    if FACADE_POTEAUX:   # 01/12 10 h 10 : facade au nu interieur des poteaux (comme le metreur)
+        if not _pp: return []   # 02/12 : aucun pont sur la page -> la variante n'apporte rien, on la saute (temps)
+        morceaux += [c.buffer(DEMI_TRAIT / m_pt, cap_style=2) for c in _pp]
     if IA_MURS:   # 27/11 : l'IA « sens » (apprise sur les autres pages du dossier) ajoute les murs qu'elle reconnait
         from ia_sens import murs_ia
         morceaux += murs_ia(chemin, pl, conv, m_pt, unary_union(morceaux))
